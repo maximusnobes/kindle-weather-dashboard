@@ -27,6 +27,7 @@ extensions/dashboard/tide.*
 extensions/dashboard/*.new
 extensions/dashboard/extra.txt
 extensions/dashboard/dashboard.log
+extensions/dashboard/dashboard-previous.log
 extensions/dashboard/screen.*
 dashboard-probe.txt
 dashboard-touch-*.bin

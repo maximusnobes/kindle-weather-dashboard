@@ -29,6 +29,7 @@ The original repository doesn't include a license, so its code remains the autho
 - **Fast tab changes:** both screens are drawn in advance after each update and kept as pictures, so a tap only has to copy one to the screen. This needs an FBInk that can draw images (`/mnt/us/libkh/bin/fbink`, which came with the jailbreak); without it, screens are drawn on demand as before.
 - **Sleep:** the Kindle's own power manager could hibernate the Kindle in the middle of an update, freezing the dashboard for hours. The loop now keeps the power manager in its active state, and starts an update over if the Kindle slept anyway.
 - **Retries:** if Wi-Fi doesn't connect it is turned off and on once, and a failed update is tried again after 5, 10 and 20 minutes instead of an hour later.
+- **Opening:** a loading screen (or today's last weather) shows within seconds while the first download runs, and tapping the library entry again meanwhile no longer starts it over.
 - **USB:** it never suspends while plugged in or in USB drive mode, so the Kindle stays mounted on the computer.
 - **Log:** `extensions/dashboard/dashboard.log` records each fetch, draw, sleep and touch for troubleshooting.
 

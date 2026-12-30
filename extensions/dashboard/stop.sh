@@ -13,12 +13,16 @@ trap '' TERM HUP
 # older copy, which would keep drawing over the screen) and whatever they started, like a
 # download or the reader of the touchscreen. Those are known by the DASH_SRC that start.sh sets.
 ours() {
-    for p in "$PROC"/[0-9]*; do
-        n=${p#"$PROC"/}
-        [ "$n" = "$$" ] && continue
-        if grep -q 'dashboard/loop.sh' "$p/cmdline" 2>/dev/null; then echo "$n"
-        elif grep -q 'DASH_SRC=' "$p/environ" 2>/dev/null && ! grep -q 'dashboard/stop.sh' "$p/cmdline" 2>/dev/null; then echo "$n"; fi
-    done
+    # One grep over all processes: one for each takes seconds on this Kindle. The file lists are
+    # made first, so that the greps don't find themselves.
+    set -- "$PROC"/[0-9]*/cmdline
+    a=$(grep -l 'dashboard/loop.sh' "$@" 2>/dev/null)
+    set -- "$PROC"/[0-9]*/environ
+    b=$(grep -l 'DASH_SRC=' "$@" 2>/dev/null)
+    for p in $a $b; do
+        p=${p%/*}; n=${p#"$PROC"/}
+        [ "$n" = "$$" ] || grep -q 'dashboard/stop.sh' "$p/cmdline" 2>/dev/null || echo "$n"
+    done | sort -u
 }
 list=$(ours)
 [ -n "$list" ] && kill $list 2>/dev/null
@@ -28,6 +32,7 @@ list=$(ours)
 [ -n "$list" ] && { say "killing what didn't stop:" $list; kill -9 $list 2>/dev/null; sleep 1; }
 list=$(ours)
 if [ -n "$list" ]; then say "still running:" $list; else say "dashboard closed"; fi
+[ "$1" = nohome ] || rm -f /var/tmp/dashboard-opening  # start.sh's "still opening" mark
 for f in tap tap.read pid touch.pid; do rm -f "${DIR:?}/$f" "${RUN:?}/$f"; done
 
 # Undo everything the dashboard changed: paused UI, hidden bars, Wi-Fi, wake alarms, screensaver.

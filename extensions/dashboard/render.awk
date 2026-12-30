@@ -8,7 +8,8 @@
 # Vars: place, stale (1 = last fetch failed), utc (HHMM UTC of the last good fetch), clock (HHMM UTC now),
 #       tab ("today" or "10d"), batt (battery %, empty to hide), paul (YYYY-MM-DD the day counter counts from),
 #       awake (1 = show the "Awake" badge in place of the update time),
-#       part ("badge" = print only that badge, to lay over a screen drawn without it).
+#       part ("badge" = print only that badge, to lay over a screen drawn without it; "loading" =
+#       the screen shown while the dashboard opens, before the first download has finished).
 # Input: weather.csv (°F, mph, inches), then optionally extra.txt (see loop.sh's build_extra):
 #        key,value lines for the bottom card: snow_new, snow_depth, snow_temp, wave, period,
 #        dir, tide,YYYY-MM-DD HH:MM,H|L (several), holiday,Name.
@@ -110,6 +111,11 @@ END {
     frame(20, 9, 84, 30, 2)
     text("B", 20, 20, 496, 14, "c", "‹ Exit")
     text("B", 22, 114, 310, 16, "", place)
+    if (now == "" && part == "loading") {
+        text("B", 28, 20, 20, 330, "c", "Getting the weather…")
+        text("R", 20, 20, 20, 376, "cg", "This can take a minute or two.")
+        exit
+    }
     if (now == "") {
         text("B", 28, 20, 20, 90, "", "No weather data yet")
         text("R", 20, 20, 20, 134, "g", "It appears after the first refresh over Wi-Fi.")
@@ -131,7 +137,8 @@ END {
     ck = clock != "" ? clock : utc  # the tide tile needs the time now, not the time of the fetch
     if (ck != "") nowm = (int(ck / 100) * 60 + ck % 100 + int(offset / 60) + 1440) % 1440
     else nowm = substr(now, 12, 2) * 60 + substr(now, 15, 2)
-    if (awake) badge()
+    if (part == "loading") text("B", 18, 330, 120, 19, "", "Updating…")
+    else if (awake) badge()
     else if (stale) text("B", 18, 330, 120, 19, "", "Offline · " stamp)
     else text("R", 18, 330, 120, 19, "g", "Updated " stamp)
     if (batt != "") {  # battery outline with a level bar, then the percentage (bold when low)

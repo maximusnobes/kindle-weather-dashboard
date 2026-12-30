@@ -53,6 +53,7 @@ DIR=${DASH_DIR:-/mnt/us/extensions/dashboard}  # overridable for a Mac rehearsal
 POWER_STATE=${POWER_STATE:-/sys/power/state}
 RTC=${RTC:-/sys/class/rtc}
 FB=${FB:-/dev/fb0}
+OPENING=${OPENING:-/var/tmp/dashboard-opening}  # start.sh's mark, removed at the first real screen
 # This Kindle runs hard-float firmware; the FBInk shipped with KOReader is built for it.
 # start.sh copies it next to this script, because USB drive mode takes /mnt/us away.
 for FBINK in "$DIR/fbink-text" /mnt/us/koreader/fbink "$DIR/bin/fbink"; do [ -x "$FBINK" ] && break; done
@@ -103,10 +104,10 @@ pick_font() {  # first /usr/java/lib/fonts TTF matching one of the patterns, in 
     done
 }
 
-# render.awk's commands for a tab. $1 = tab, $2 = awake, $3 = "badge" for only the Awake badge.
+# render.awk's commands for a tab. $1 = tab, $2 = awake, $3 = part ("badge" or "loading").
 render() {
     awk -v place="$PLACE" -v stale="$stale" -v utc="$good_utc" -v clock="$(date -u +%H%M)" -v tab="$1" -v batt="$batt" -v paul="$PAUL_DATE" -v awake="$2" -v part="$3" \
-        -f "$DIR/render.awk" "$DIR/weather.csv" "$DIR/extra.txt"
+        -f "$DIR/render.awk" "${data:-$DIR/weather.csv}" "$DIR/extra.txt"
 }
 
 # Runs render.awk's commands (see the top of render.awk) through FBInk, into the framebuffer
@@ -129,12 +130,11 @@ paint() {
     done
 }
 
-# Draws both tabs ahead of time and keeps each as a copy of the framebuffer ($DIR/<tab>.fb), so
+# Draws the tabs ($1, or both) ahead of time and keeps each as a copy of the framebuffer ($DIR/<tab>.fb), so
 # a tap only has to copy one back. A tab whose commands haven't changed is left alone.
-# Leaves the framebuffer holding something else than the screen shows: show() puts that right.
 build() {
     [ "$images" = 1 ] || return
-    for t in 10d today; do
+    for t in ${1:-today 10d}; do
         render "$t" 0 > "$DIR/$t.new"
         [ -s "$DIR/$t.fb" ] && cmp -s "$DIR/$t.new" "$DIR/$t.cmd" && continue
         t0=$(date +%s)
@@ -145,6 +145,8 @@ build() {
         [ "$t" = "$drawn_tab" ] && drawn_tab=""
         echo "$(date) prepared $t in $(($(date +%s) - t0)) s"
     done
+    # The framebuffer should hold what the screen shows, in case anything else refreshes it.
+    [ -n "$drawn_tab" ] && [ -s "$DIR/$drawn_tab.fb" ] && cat "$DIR/$drawn_tab.fb" > "$FB"
 }
 
 # Puts $tab on the screen, with the Awake badge if $awake. -w waits until the panel has
@@ -167,6 +169,22 @@ show() {
     echo "$(date) showed $tab, awake $awake"
 }
 BADGE="top=8,left=288,width=200,height=36"  # the header area that the Awake badge changes
+
+# The first screen, within seconds of opening: the last run's weather if it is from today, or a
+# message, with "Updating…" in the header. The download that follows can take over a minute, and
+# without this the library stays on the screen as if nothing had happened.
+loading() {
+    if [ "$draw" = draw_eips ]; then eips 1 2 "Getting the weather..." >/dev/null; return; fi
+    here=$(date -u -d "@$(($(date +%s) + $(utc_offset)))" +%Y-%m-%d 2>/dev/null)
+    was=$(sed -n 5p "$DIR/weather.csv" 2>/dev/null | cut -c1-10)
+    if [ -n "$here" ] && [ "$here" = "$was" ]; then data=""; build_extra "$was"; else data=/dev/null; fi
+    "$FBINK" -q -b -k
+    render today 0 loading | paint
+    data=""
+    cat "$FB" > "$DIR/loading.fb" 2>/dev/null
+    "$FBINK" -q -f -s -w
+    echo "$(date) showed the loading screen, last weather from ${was:-never}"
+}
 
 draw_eips() {  # fallback when FBInk can't run: plain text
     eips -c
@@ -386,13 +404,15 @@ wait_tap() {
 
 # One loop does all the drawing, so the touch watcher never draws over it.
 # Awake, it looks for taps all the time; once idle on Today it sleeps until the next refresh.
-drawn=""; drawn_tab=""; check=0; tries=0; batt=""
+drawn=""; drawn_tab=""; check=0; rest=0; tries=0; batt=""
 tab=today; touched=$(date +%s); due=0; extra_due=0; stale=0; again=0; good_utc=""; fails=0
 rm -f "${DIR:?}/tap"
 : > "$DIR/today.fb"; : > "$DIR/10d.fb"           # no saved pictures yet
 [ -f "$DIR/extra.txt" ] || : > "$DIR/extra.txt"  # awk needs it to exist
 # Keep powerd from blanking the screen or suspending on its own timer while we are awake.
 lipc-set-prop com.lab126.powerd preventScreenSaver 1
+batt=$(lipc-get-prop com.lab126.powerd battLevel 2>/dev/null)
+loading
 while :; do
     now=$(date +%s)
     if [ -f "$DIR/tap" ] && mv -f "$DIR/tap" "$DIR/tap.read" 2>/dev/null; then
@@ -408,13 +428,21 @@ while :; do
         next_wait
         due=$(next_refresh "$(date +%s)" "$wait_s")
         echo "$(date) next refresh in $(((due - $(date +%s)) / 60)) min"
-        build
+        [ -n "$drawn" ] || awake=1  # just opened: time to use the tabs before it sleeps
+        build "$tab"; rest=1        # the other tab once this one is on the screen
         [ "$images" = 1 ] || drawn_tab=""
         check=0
     fi
     if [ "$drawn" != "$tab $awake" ] || [ "$drawn_tab" != "$tab" ]; then
+        first=$drawn
         show
+        [ -n "$first" ] || { rm -f "$OPENING"; touched=$(date +%s); }
         save_log
+    fi
+    if [ "$rest" = 1 ]; then
+        rest=0; build
+        [ "$awake" = 1 ] && touched=$(date +%s)
+        continue
     fi
     # Woken early: the badge is up, so there's time to redraw what the clock changed (the next tide).
     if [ "$check" = 1 ]; then check=0; build; continue; fi

@@ -131,8 +131,13 @@ judge today 200 400 0 500 390
 judge exit 300 400 3 305 402    # hold
 unset -f sh
 rm -rf "${DIR:?}" "$X" "$E"
+load=$(fixture | render -v place="Redwood City" -v part=loading -f render.awk - /dev/null)
+expect "$load" "|Updating…"
+load=$(render -v place="Redwood City" -v part=loading -f render.awk /dev/null /dev/null)
+expect "$load" "|Getting the weather…"
+expect "$load" "|‹ Exit"
 # Everything must fit on the 600x800 screen.
-printf '%s\n%s\n' "$out" "$week" | awk -F'|' '
+printf '%s\n%s\n%s\n' "$out" "$week" "$load" | awk -F'|' '
     $1 == "R" { x = $2; y = $3; r = $2 + $4; b = $3 + $5 }
     $1 == "I" { n = split($2, p, "-"); w = h = p[n] + 0; if ($2 ~ /^dots/) { w = 110; h = 14 }
                 x = $3; y = $4; r = $3 + w; b = $4 + h }

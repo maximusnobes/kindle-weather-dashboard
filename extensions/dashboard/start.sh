@@ -6,7 +6,27 @@
 SRC=/mnt/us/extensions/dashboard
 RUN=/var/tmp/dashboard
 LOG=$RUN/dashboard.log
+OPENING=/var/tmp/dashboard-opening  # when the last start began; loop.sh removes it at its first screen
+FB=/dev/fb0
+note() { /mnt/us/koreader/fbink -q -m -M -h -S 3 " $1 " >/dev/null 2>&1; }
+# Tapped again while it is still opening: starting over would only make the wait longer.
+# (The library redraws itself after each tap, so put the loading screen back over it.)
+now=$(date +%s)
+age=$((now - $(cat "$OPENING" 2>/dev/null || echo 0)))
+if [ "$age" -ge 0 ] && [ "$age" -lt 180 ]; then
+    if [ "$age" -lt 15 ] || grep -q 'dashboard/loop.sh' "/proc/$(cat "$RUN/pid" 2>/dev/null)/cmdline" 2>/dev/null; then
+        note "Still opening..."
+        echo "$(date) tapped again after $age s: still opening" >> "$LOG"
+        ( sleep 5
+          [ -f "$OPENING" ] && [ -s "$RUN/loading.fb" ] && cat "$RUN/loading.fb" > "$FB" && "$RUN/fbink-text" -q -f -s ) >/dev/null 2>&1 &
+        exit 0
+    fi
+fi
+echo "$now" > "$OPENING"
+note "Opening..."
 DASH_DIR=$SRC sh "$SRC/stop.sh" nohome
+# The last run's log, to see what happened before a restart.
+[ -s "$LOG" ] && cp -f "$LOG" "$SRC/dashboard-previous.log" 2>/dev/null
 # Fresh copy of the scripts and icons. The last run's data (weather, snow, surf, tide) is put
 # back after it, so a failed first refresh shows that instead of nothing.
 KEEP=/var/tmp/dashboard-data
