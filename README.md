@@ -23,9 +23,12 @@ The original repository doesn't include a license, so its code remains the autho
 - **Drawing:** the bundled FBInk is a soft-float build, and 5.18 firmware is hard-float, so it uses the hard-float FBInk that KOReader ships (`/mnt/us/koreader/fbink`), falling back to the bundled one.
 - **Launching:** SpiderCat setups use scriptlets rather than KUAL, so there are two scriptlets for the library (`Weather Dashboard` and `Weather Dashboard Stop`). The KUAL menu still works if you have it.
 - **Touchscreen:** this model's touch panel is `/dev/input/event2` (cyttsp5), and the events are read with finger down/up (`BTN_TOUCH`) to tell taps, swipes and holds apart.
-- **Touch gestures:** the Kindle's own pull-down menus listen at the top and bottom edges, which made the original top-of-screen tabs open the Kindle menu instead. Now you swipe left / tap the right half for 10 days, swipe right / tap the left half for Today, and hold a finger down for 3 seconds to exit. Taps near the edges are ignored.
-- **Awake indicator:** after pressing the power button, the header shows an "Awake · hold to exit" badge (with a full refresh) so you know taps will register. It goes back to Today and to sleep 20 seconds after the last touch.
+- **Touch gestures:** the Kindle's own pull-down menus listen at the top and bottom edges, which made the original top-of-screen tabs open the Kindle menu instead. Now you swipe left / tap the right half for 10 days and swipe right / tap the left half for Today. To leave, tap **‹ Exit** or the place name at the top left, or hold a finger down for 3 seconds. Other taps near the edges are ignored.
+- **Awake indicator:** after pressing the power button, the header shows an "Awake · tap or swipe" badge so you know taps will register. It goes back to Today and to sleep 20 seconds after the last touch.
 - **Stability:** the loop moves itself out of the library app's cgroup (so closing the library can't kill it), runs from a copy in internal memory (so plugging into a computer can't pull the scripts away), and if it's ever stopped unexpectedly it un-pauses the Kindle UI and turns Wi-Fi back on instead of leaving the Kindle looking frozen.
+- **Fast tab changes:** both screens are drawn in advance after each update and kept as pictures, so a tap only has to copy one to the screen. This needs an FBInk that can draw images (`/mnt/us/libkh/bin/fbink`, which came with the jailbreak); without it, screens are drawn on demand as before.
+- **Sleep:** the Kindle's own power manager could hibernate the Kindle in the middle of an update, freezing the dashboard for hours. The loop now keeps the power manager in its active state, and starts an update over if the Kindle slept anyway.
+- **Retries:** if Wi-Fi doesn't connect it is turned off and on once, and a failed update is tried again after 5, 10 and 20 minutes instead of an hour later.
 - **USB:** it never suspends while plugged in or in USB drive mode, so the Kindle stays mounted on the computer.
 - **Log:** `extensions/dashboard/dashboard.log` records each fetch, draw, sleep and touch for troubleshooting.
 
@@ -49,7 +52,7 @@ You need a jailbroken Kindle with KOReader installed (for its FBInk).
 2. Plug in the Kindle and copy the `extensions` folder to the top level of the Kindle drive, and the two `Weather Dashboard` scriptlets from `scriptlets/` into its `documents` folder.
 3. Eject, make sure Wi-Fi is on, and tap **Weather Dashboard** in the library.
 
-Exit by holding a finger on the screen for 3 seconds (press the power button first if it's asleep). Exit before plugging the Kindle into a computer. If anything gets stuck, run **Weather Dashboard Stop**, or hold the power button for 40 seconds to restart.
+Exit by tapping **‹ Exit** at the top left (press the power button first if it's asleep). That stops everything the dashboard started and un-pauses the Kindle's own reading software. Exit before plugging the Kindle into a computer. If anything gets stuck, run **Weather Dashboard Stop**, or hold the power button for 40 seconds to restart.
 
 ## Checks (on a computer)
 

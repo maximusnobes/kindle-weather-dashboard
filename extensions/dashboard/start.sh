@@ -7,8 +7,16 @@ SRC=/mnt/us/extensions/dashboard
 RUN=/var/tmp/dashboard
 LOG=$RUN/dashboard.log
 DASH_DIR=$SRC sh "$SRC/stop.sh" nohome
-# Fresh copy of the scripts, icons and last run's data (weather, snow, surf, tide).
+# Fresh copy of the scripts and icons. The last run's data (weather, snow, surf, tide) is put
+# back after it, so a failed first refresh shows that instead of nothing.
+KEEP=/var/tmp/dashboard-data
+mkdir -p "$KEEP"
+for f in weather.csv snow.txt surf.txt tide.txt; do [ -s "$RUN/$f" ] && cp -f "$RUN/$f" "$KEEP/"; done
 rm -rf "$RUN" && mkdir -p "$RUN" && cp -r "$SRC"/* "$RUN"/
+cp -f "$KEEP"/* "$RUN"/ 2>/dev/null
+# FBInk too: KOReader's draws text, the jailbreak's (libkh) also draws the icons.
+cp -f /mnt/us/koreader/fbink "$RUN/fbink-text" 2>/dev/null
+cp -f /mnt/us/libkh/bin/fbink "$RUN/fbink-image" 2>/dev/null
 rm -f "$LOG"
 {
     echo "$(date) start.sh"
