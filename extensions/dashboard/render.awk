@@ -7,7 +7,8 @@
 # variable and a bracketed expression: busybox reads it as a call to a function "name".
 # Vars: place, stale (1 = last fetch failed), utc (HHMM UTC of the last good fetch), clock (HHMM UTC now),
 #       tab ("today" or "10d"), batt (battery %, empty to hide), paul (YYYY-MM-DD the day counter counts from),
-#       awake (1 = show the "Awake" badge in place of the update time).
+#       awake (1 = show the "Awake" badge in place of the update time),
+#       part ("badge" = print only that badge, to lay over a screen drawn without it).
 # Input: weather.csv (°F, mph, inches), then optionally extra.txt (see loop.sh's build_extra):
 #        key,value lines for the bottom card: snow_new, snow_depth, snow_temp, wave, period,
 #        dir, tide,YYYY-MM-DD HH:MM,H|L (several), holiday,Name.
@@ -101,9 +102,14 @@ sec == 1 { now = $1; temp = $2; code = $3; hum = $4; isday = $5; feel = $6; wind
 sec == 2 { ht[nh] = $1; htemp[nh] = $2; hcode[nh] = $3; hrain[nh] = $4; hday[nh] = $5; nh++ }
 sec == 3 { dt[nd] = $1; dcode[nd] = $2; dmax[nd] = $3; dmin[nd] = $4; drain[nd] = $5; dsum[nd] = $6; drise[nd] = $7; dset[nd] = $8; nd++ }
 
+function badge() { box(288, 8, 200, 36, "W"); box(292, 12, 192, 30, "B"); text("B", 16, 292, 116, 18, "ci", "Awake · tap or swipe") }
+
 END {
-    # The place name doubles as the Home button (loop.sh maps taps on it), so draw it first.
-    text("B", 22, 20, 300, 16, "", place)
+    if (part == "badge") { badge(); exit }
+    # Exit button, then the place name: a tap on either exits (EXIT_X and EXIT_Y in loop.sh).
+    frame(20, 9, 84, 30, 2)
+    text("B", 20, 20, 496, 14, "c", "‹ Exit")
+    text("B", 22, 114, 310, 16, "", place)
     if (now == "") {
         text("B", 28, 20, 20, 90, "", "No weather data yet")
         text("R", 20, 20, 20, 134, "g", "It appears after the first refresh over Wi-Fi.")
@@ -125,7 +131,7 @@ END {
     ck = clock != "" ? clock : utc  # the tide tile needs the time now, not the time of the fetch
     if (ck != "") nowm = (int(ck / 100) * 60 + ck % 100 + int(offset / 60) + 1440) % 1440
     else nowm = substr(now, 12, 2) * 60 + substr(now, 15, 2)
-    if (awake) { box(292, 12, 192, 30, "B"); text("B", 16, 292, 116, 18, "ci", "Awake · hold to exit") }
+    if (awake) badge()
     else if (stale) text("B", 18, 330, 120, 19, "", "Offline · " stamp)
     else text("R", 18, 330, 120, 19, "g", "Updated " stamp)
     if (batt != "") {  # battery outline with a level bar, then the percentage (bold when low)

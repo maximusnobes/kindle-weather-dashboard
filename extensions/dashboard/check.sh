@@ -21,13 +21,17 @@ render() { awk -v place="Redwood City" -v batt=87 -v paul=2026-06-21 "$@"; }  # 
 out=$(fixture | render -v stale=0 -v utc=1704 -v clock=1745 -f render.awk - "$X")
 fail=0
 expect() { printf '%s\n' "$1" | grep -qF -- "$2" || { echo "missing: $2"; fail=1; }; }
-expect "$out" "T|B|22|20|300|16||Redwood City"
+expect "$out" "|c|‹ Exit"
+expect "$out" "T|B|22|114|310|16||Redwood City"
 expect "$out" "||87%"
 expect "$out" "|g|Updated 9:04 am"           # device UTC 17:04 - 8 h, 12-hour clock
 awake=$(fixture | render -v utc=1704 -v awake=1 -f render.awk - "$X")
 expect "$awake" "R|292|12|192|30|B"          # awake badge replaces the update time
-expect "$awake" "|ci|Awake · hold to exit"
+expect "$awake" "|ci|Awake · tap or swipe"
 case "$awake" in *"Updated "*) echo "awake screen still shows the update time"; fail=1 ;; esac
+badge=$(fixture | render -v awake=1 -v part=badge -f render.awk - "$X")
+expect "$badge" "|ci|Awake · tap or swipe"
+[ "$(printf '%s\n' "$badge" | grep -c .)" = 3 ] || { echo "part=badge should print the badge only"; fail=1; }
 expect "$out" "||61°"
 expect "$out" "|cg|Feels like 59° · Humidity 54%"
 expect "$out" "|g|5% rain · 7 mph"
@@ -37,6 +41,8 @@ expect "$out" "|cg|1pm"
 expect "$out" "R|20|653|560|1|GRAYA"        # rule between the two rows of tiles
 expect "$out" "|cg|Days since Paul left"
 expect "$out" "|c|143"                       # 21 June to 11 November
+day0=$(fixture | render -v paul=2026-11-11 -f render.awk - "$X")
+expect "$day0" "T|B|64|20|393|552|c|0"       # the day itself is day 0
 expect "$out" "|c|Example Day, with a comma"
 expect "$out" "|c|6:47 am"
 expect "$out" "|c|5:01 pm"
@@ -55,12 +61,14 @@ case "$out" in *"km/h"*|*" mm"*) echo "metric units left over"; fail=1 ;; esac
 # 10-day tab
 week=$(fixture | render -v stale=0 -v utc=1704 -v tab=10d -f render.awk - "$X")
 expect "$week" "T|B|22|300|20|60|c|10 days"
+expect "$week" "|c|‹ Exit"
+expect "$week" "||Redwood City"
 expect "$week" "|g|dry"
 expect "$week" "|g|0.2 in"
 expect "$week" "|g|<0.1 in"
 [ "$(printf '%s\n' "$week" | grep -c '^I|dots-')" = 10 ] || { echo "10d tab should have 10 rows"; fail=1; }
 empty=$(printf "" | render -f render.awk)
-expect "$empty" "||Redwood City"            # the place name is the way Home
+expect "$empty" "|c|‹ Exit"                 # there's a way out without any data
 expect "$empty" "No weather data yet"
 
 # extras.awk on the three downloads
@@ -84,7 +92,45 @@ INTERVAL=3600; NIGHT="1 7"
 same() { [ "$1" = "$2" ] || { echo "$3: got $1, want $2"; fail=1; }; }
 same "$(next_refresh 1794419100)" 1794422700 "09:45 local -> 10:45"
 same "$(next_refresh 1794385800)" 1794409200 "00:30 local -> 07:00"
-rm -rf "$DIR" "$X" "$E"
+same "$(next_refresh 1794419100 300)" 1794419400 "early retry after 5 minutes"
+same "$(next_refresh 1794387300 300)" 1794409200 "no early retries at night"
+eval "$(sed -n '/^next_wait()/,/^}/p' loop.sh)"
+RETRY=300; tries=0; again=1; waits=""
+for i in 1 2 3 4; do next_wait; waits="$waits $wait_s"; done
+again=0; next_wait
+same "$waits $wait_s $tries" " 300 600 1200 3600 3600 0" "retry steps"
+# The touch watcher: raw events in, what it decides out.
+eval "$(sed -n '/^HOLD=/p;/^SWIPE=/p;/^E[XD][A-Z]*_[XYTB]/p;/^touch_event()/,/^}/p' loop.sh)"
+sh() { echo "exit" > "$DIR/tap"; }  # stands in for stop.sh
+ev() { touch_event "$t" 0 0 0 "$1" "$2" "$3" 0; }
+touch_at() {  # x y seconds end-x end-y; $order = where BTN_TOUCH comes in the first report
+    t=100; [ "$order" = first ] && ev 1 330 1
+    ev 3 53 "$1"; ev 3 54 "$2"
+    [ "$order" = first ] || ev 1 330 1
+    ev 0 0 0
+    if [ "$1 $2" != "$4 $5" ]; then ev 3 53 "$4"; ev 3 54 "$5"; ev 0 0 0; fi
+    t=$((100 + $3)); ev 1 330 0; ev 0 0 0
+}
+judge() {  # want, then touch_at's arguments
+    for order in first last; do
+        x=-1; y=-1; fx=-1; fy=-1; sx=-1; sy=-1; t0=0; down=0
+        : > "$DIR/tap"; want=$1
+        got=$( (touch_at "$2" "$3" "$4" "$5" "$6") > /dev/null; cat "$DIR/tap")
+        same "$got" "$want" "touch $2,$3 to $5,$6 for $4 s, BTN_TOUCH $order"
+    done
+}
+judge exit 60 24 0 60 24        # the Exit button
+judge exit 200 26 0 203 28      # the place name
+judge - 60 24 0 62 200          # pulling the Kindle's own menu down from the top
+judge - 400 24 0 400 24         # the update time
+judge - 60 75 0 60 75           # the Today label
+judge today 100 400 0 100 400
+judge 10d 500 400 0 500 400
+judge 10d 500 400 0 200 410     # swipes
+judge today 200 400 0 500 390
+judge exit 300 400 3 305 402    # hold
+unset -f sh
+rm -rf "${DIR:?}" "$X" "$E"
 # Everything must fit on the 600x800 screen.
 printf '%s\n%s\n' "$out" "$week" | awk -F'|' '
     $1 == "R" { x = $2; y = $3; r = $2 + $4; b = $3 + $5 }
@@ -93,4 +139,14 @@ printf '%s\n%s\n' "$out" "$week" | awk -F'|' '
     $1 == "T" { x = $4; y = $6; r = 600 - $5; b = $6 + $3 * 1.2 }
     x < 0 || y < 0 || r > 600 || b > 800 { print "off screen: " $0; bad = 1 }
     END { exit bad }' || fail=1
+# The header: Exit, the place name and the update time or badge mustn't touch. Widths from
+# Helvetica Bold's advances, plus 10% because the Kindle's Amazon Ember may run wider.
+printf '%s\n' "$out" | awk -F'|' '
+    function wide(s, px,   i, c, w) {
+        for (i = 1; i <= length(s); i++) { c = substr(s, i, 1); w += c ~ /[ilt ]/ ? 0.33 : c ~ /[wmRCW]/ ? 0.8 : 0.61 }
+        return w * px * 1.1
+    }
+    $1 == "R" && $2 == 20 && $3 == 9 { button = $2 + $4 }
+    $8 == "Redwood City" { from = $4; to = $4 + wide($8, $3); room = 600 - $5 }
+    END { if (button + 5 > from || to > room || to > 288) { print "header overlap: button to " button ", place " from "-" to " of " room; exit 1 } }' || fail=1
 [ $fail = 0 ] && echo ok || exit 1
